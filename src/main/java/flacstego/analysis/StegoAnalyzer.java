@@ -527,45 +527,58 @@ public final class StegoAnalyzer {
 
     public static ChiSquarePattern analyzeChiSquarePattern(List<ChiSquareBlock> blocks) {
         int minWindows = 8;
-        int validCount = 0;
-        double[] sums = new double[blocks.size() + 1];
-        double mean = 0;
-        double totalError = 0;
-        boolean invalidWindow = false;
-        for (ChiSquareBlock block : blocks) {
-            ChiSquareStats stats = block.stats();
+
+
+        int runStart = -1;
+        int runLength = 0;
+        int bestStart = -1;
+        int bestLength = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            ChiSquareStats stats = blocks.get(i).stats();
             if (stats.pairCount() < 500 || stats.coveragePercent() < 20.0) {
-                invalidWindow = true;
+                runStart = -1;
+                runLength = 0;
                 continue;
             }
-            if (invalidWindow) {
-                return unavailablePattern("Внутри ряда есть окна с недостаточным охватом или числом пар.");
+            if (runLength == 0) {
+                runStart = i;
             }
-            double value = stats.averagePerPair();
-            validCount++;
-            sums[validCount] = sums[validCount - 1] + value;
-            double delta = value - mean;
-            mean += delta / validCount;
-            totalError += delta * (value - mean);
+            runLength++;
+            if (runLength > bestLength) {
+                bestLength = runLength;
+                bestStart = runStart;
+            }
         }
-        if (validCount < 2 * minWindows) {
+
+        if (bestLength < 2 * minWindows) {
             return unavailablePattern("Для сравнения нужно хотя бы 16 пригодных окон подряд.");
         }
+
+        double[] sums = new double[bestLength + 1];
+        double mean = 0;
+        double totalError = 0;
+        for (int i = 0; i < bestLength; i++) {
+            double value = blocks.get(bestStart + i).stats().averagePerPair();
+            sums[i + 1] = sums[i] + value;
+            double delta = value - mean;
+            mean += delta / (i + 1);
+            totalError += delta * (value - mean);
+        }
+
         if (totalError == 0) {
             return unavailablePattern("Значение χ² на пару одинаково во всех пригодных окнах.");
         }
 
-        // Выигрыш по сумме квадратов ошибок при разделении на два участка.
         double bestGain = -1;
         double beforeMean = Double.NaN;
         double afterMean = Double.NaN;
         int bestCut = 0;
-        for (int cut = minWindows; cut <= validCount - minWindows; cut++) {
-            int remaining = validCount - cut;
+        for (int cut = minWindows; cut <= bestLength - minWindows; cut++) {
+            int remaining = bestLength - cut;
             double before = sums[cut] / cut;
-            double after = (sums[validCount] - sums[cut]) / remaining;
+            double after = (sums[bestLength] - sums[cut]) / remaining;
             double difference = after - before;
-            double gain = difference * difference * cut * remaining / validCount;
+            double gain = difference * difference * cut * remaining / bestLength;
             if (gain > bestGain) {
                 bestGain = gain;
                 bestCut = cut;
@@ -576,9 +589,16 @@ public final class StegoAnalyzer {
         double improvement = Math.min(1, bestGain / totalError);
         boolean suspicious = afterMean - beforeMean >= 0.04 && improvement >= 0.40
                 && beforeMean >= 0.90 && beforeMean <= 1.10;
+
+    
+        int boundaryWindow = bestStart + bestCut;
         String explanation = suspicious ? "Есть статистический переход χ², возможный признак встраивания."
                 : "Переход, отвечающий критериям χ², не найден.";
-        return new ChiSquarePattern(suspicious, bestCut, beforeMean, afterMean, improvement, explanation);
+        if (bestLength < blocks.size()) {
+            explanation += " Анализ выполнен по непрерывному участку пригодных окон ("
+                    + (bestStart + 1) + "–" + (bestStart + bestLength) + "-е окно); остальные окна пропущены.";
+        }
+        return new ChiSquarePattern(suspicious, boundaryWindow, beforeMean, afterMean, improvement, explanation);
     }
 
     private static ChiSquarePattern unavailablePattern(String explanation) {

@@ -1,7 +1,10 @@
 package flacstego.audio;
 
+import io.github.raphimc.libflac.Metadata;
 import io.github.raphimc.libflac.StreamEncoder;
 import io.github.raphimc.libflac.StreamEncoderInitStatus;
+import io.github.raphimc.libflac.StreamMetadata;
+import io.github.raphimc.libflac.VorbisComment;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -34,6 +37,11 @@ public final class FlacPcmTranscoder {
                 encoder.setSampleRate(info.sampleRate());
                 encoder.setBitsPerSample(info.bitsPerSample());
                 encoder.setTotalSamplesEstimate(info.totalSamplesPerChannel());
+
+                VorbisComment sourceTags = Metadata.getTags(inputPath.toString());
+                if (sourceTags != null && !encoder.setMetadata(new StreamMetadata[]{sourceTags})) {
+                    throw new IOException("Не удалось задать метаданные для выходного FLAC");
+                }
 
                 StreamEncoderInitStatus status = encoder.initFile(outputPath.toString(), null);
 
