@@ -1,6 +1,6 @@
 # FLAC-stego
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Version](https://img.shields.io/badge/version-1.0.1-blue)
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![JavaFX](https://img.shields.io/badge/JavaFX-21-blue)
 ![Maven](https://img.shields.io/badge/Maven-build-red)
@@ -66,7 +66,7 @@
 Пример запуска для Windows:
 
 ```bash
-java -jar flac-stego-1.0.0-windows-x64.jar
+java -jar flac-stego-1.0.1-windows-x64.jar
 ```
 
 Сборки проверены.
